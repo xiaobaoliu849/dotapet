@@ -1,6 +1,6 @@
 import { PetStateMachine } from './petEngine/PetStateMachine.js';
 import { extractPetCatchphrases } from '../services/petPersona.js';
-import { heroMatchesSearch } from '../services/heroSearch.js';
+import { searchHeroes, getHeroAliases } from '../services/heroSearch.js';
 import { normalizeProfile, resolveAppearance, applyImageAppearance, applyBackground } from '../services/appearance.js';
 import { StreamAudioPlayer } from './companion/streamAudioPlayer.js';
 import { RoamMotor } from './companion/roamMotor.js';
@@ -1712,7 +1712,13 @@ function updateSelectionDock(hero) {
   const attackText = hero.attackType === 'Ranged' ? '远程' : '近战';
 
   if (elements.dockHeroName) elements.dockHeroName.textContent = hero.nameZh;
-  if (elements.dockHeroDesc) elements.dockHeroDesc.textContent = `${attrText} · ${attackText} · ${hero.nameEn || ''}`;
+  if (elements.dockHeroDesc) {
+    const aliasPreview = getHeroAliases(hero)
+      .filter((a) => !/^[a-z]{4,}$/i.test(a) || a.length <= 6)
+      .slice(0, 2);
+    const aliasSuffix = aliasPreview.length ? ` · ${aliasPreview.join(' / ')}` : '';
+    elements.dockHeroDesc.textContent = `${attrText} · ${attackText} · ${hero.nameEn || ''}${aliasSuffix}`;
+  }
 
   const isEquipped = state.currentHero?.id === hero.id;
   if (elements.dockBtnEquip) {
@@ -1726,6 +1732,29 @@ function updateSelectionDock(hero) {
   }
 }
 
+function resetHeroGalleryFilters() {
+  state.selectedAttrFilter = 'all';
+  state.selectedComplexityFilter = 'all';
+  state.selectedAttackFilter = 'all';
+  elements.attrFilterTabs?.querySelectorAll('.attr-pill').forEach((p) => {
+    p.classList.toggle('active', p.getAttribute('data-attr') === 'all');
+  });
+  if (elements.selectComplexityFilter) elements.selectComplexityFilter.value = 'all';
+  if (elements.selectAttackFilter) elements.selectAttackFilter.value = 'all';
+}
+
+function selectGalleryCardByIndex(cards, index) {
+  if (!cards.length) return;
+  const wrapped = ((index % cards.length) + cards.length) % cards.length;
+  const card = cards[wrapped];
+  const hero = state.heroesConfig?.heroes?.[card.dataset.heroId];
+  if (!hero) return;
+  cards.forEach((c) => c.classList.remove('active-selection'));
+  card.classList.add('active-selection');
+  updateSelectionDock(hero);
+  card.scrollIntoView({ block: 'nearest' });
+}
+
 /**
  * Render Heroes Grid with Multi-Dimensional Search & Filtering (Clean 3-Column Tiles)
  */
@@ -1733,13 +1762,15 @@ function renderHeroesGrid() {
   if (!state.heroesConfig?.heroes) return;
   elements.heroesGrid.innerHTML = '';
 
-  const q = (state.searchQuery || '').trim().toLowerCase();
+  const rawQuery = (state.searchQuery || '').trim();
   const filterAttr = state.selectedAttrFilter; // 'all' | 'str' | 'agi' | 'int' | 'uni'
   const filterComp = state.selectedComplexityFilter; // 'all' | '1' | '2' | '3'
   const filterAttack = state.selectedAttackFilter; // 'all' | 'Melee' | 'Ranged'
+  const hasActiveFilters = filterAttr !== 'all' || filterComp !== 'all' || filterAttack !== 'all';
 
   const allHeroes = Object.values(state.heroesConfig.heroes);
-  const filtered = allHeroes.filter((hero) => {
+  const queryMatches = searchHeroes(allHeroes, rawQuery);
+  const filtered = queryMatches.filter((hero) => {
     // 1. Attribute filter
     if (filterAttr !== 'all') {
       const heroAttr = (hero.attribute === 'all' || hero.attribute === 'uni') ? 'uni' : hero.attribute;
@@ -1753,8 +1784,6 @@ function renderHeroesGrid() {
     if (filterAttack !== 'all') {
       if (hero.attackType !== filterAttack) return false;
     }
-    // 4. Multi-field search query filter
-    if (!heroMatchesSearch(hero, q)) return false;
     return true;
   });
 
@@ -1762,14 +1791,35 @@ function renderHeroesGrid() {
     state.selectedGalleryHero = null;
     if (elements.heroSelectionDock) elements.heroSelectionDock.hidden = true;
     const emptyNotice = document.createElement('div');
-    emptyNotice.style.cssText = 'grid-column: 1 / -1; text-align: center; color: #a3947a; padding: 25px 10px; font-size: 11.5px;';
-    emptyNotice.textContent = '未找到匹配英雄，试试中文名、英文名或常用别名 (卡尔 / SF / 白牛 / 蓝猫)';
+    emptyNotice.style.cssText = 'grid-column: 1 / -1; text-align: center; color: #a3947a; padding: 25px 10px; font-size: 11.5px; display: flex; flex-direction: column; align-items: center; gap: 10px;';
+    const msg = document.createElement('div');
+    if (rawQuery && hasActiveFilters && queryMatches.length > 0) {
+      msg.textContent = `当前筛选条件下未找到匹配英雄，但在全部英雄中有 ${queryMatches.length} 位匹配`;
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'hero-search-reset-btn';
+      resetBtn.textContent = `重置筛选 · 查看全部 ${queryMatches.length} 位匹配`;
+      resetBtn.addEventListener('click', () => {
+        resetHeroGalleryFilters();
+        renderHeroesGrid();
+      });
+      emptyNotice.append(msg, resetBtn);
+    } else {
+      msg.textContent = '未找到匹配英雄，试试中文名、英文名、拼音或常用别名 (卡尔 / SF / 拍拍 / 蓝胖 / 兽)';
+      emptyNotice.append(msg);
+    }
     elements.heroesGrid.appendChild(emptyNotice);
     return;
   }
 
-  // Ensure active selection in dock
-  if (!state.selectedGalleryHero || !filtered.some((h) => h.id === state.selectedGalleryHero.id)) {
+  // Ensure active selection in dock (prioritize top-ranked match when actively searching)
+  if (rawQuery) {
+    if (!state.selectedGalleryHero || !filtered.some((h) => h.id === state.selectedGalleryHero.id)) {
+      state.selectedGalleryHero = filtered[0];
+    } else if (filtered[0] && state.selectedGalleryHero.id !== filtered[0].id && filtered.length <= 5) {
+      state.selectedGalleryHero = filtered[0];
+    }
+  } else if (!state.selectedGalleryHero || !filtered.some((h) => h.id === state.selectedGalleryHero.id)) {
     state.selectedGalleryHero = filtered.find((h) => h.id === state.currentHero?.id) || filtered[0];
   }
   updateSelectionDock(state.selectedGalleryHero);
@@ -2029,6 +2079,7 @@ function switchModalTab(tab) {
     elements.tabHeroList?.classList.add('active');
     elements.viewHeroesList?.classList.remove('hidden');
     renderHeroesGrid();
+    requestAnimationFrame(() => elements.heroSearchInput?.focus());
   } else if (tab === 'detail') {
     elements.tabHeroDetail?.classList.add('active');
     elements.viewHeroDetail?.classList.remove('hidden');
@@ -2114,11 +2165,38 @@ function setupEventListeners() {
     renderHeroesGrid();
   });
 
+  elements.heroSearchInput.addEventListener('keydown', async (e) => {
+    if (e.key === 'Escape' && elements.heroSearchInput.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      state.searchQuery = '';
+      elements.heroSearchInput.value = '';
+      elements.btnClearSearch.classList.add('hidden');
+      renderHeroesGrid();
+      return;
+    }
+    if (e.key === 'Enter' && state.selectedGalleryHero && !elements.heroSelectionDock?.hidden) {
+      e.preventDefault();
+      await equipSelectedHero(state.selectedGalleryHero);
+      closeHeroModal();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const cards = [...elements.heroesGrid.querySelectorAll('.hero-card')];
+      if (!cards.length) return;
+      e.preventDefault();
+      const currentIdx = cards.findIndex((c) => c.dataset.heroId === state.selectedGalleryHero?.id);
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      selectGalleryCardByIndex(cards, currentIdx < 0 ? 0 : currentIdx + delta);
+    }
+  });
+
   elements.btnClearSearch.addEventListener('click', () => {
     state.searchQuery = '';
     elements.heroSearchInput.value = '';
     elements.btnClearSearch.classList.add('hidden');
     renderHeroesGrid();
+    elements.heroSearchInput.focus();
   });
 
   // Attribute filter pills
