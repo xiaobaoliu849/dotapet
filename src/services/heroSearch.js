@@ -153,6 +153,10 @@ const SHORT_ACRONYMS = new Set(
     .map(normalizeHeroQuery),
 );
 
+export function isHeroAcronymQuery(query) {
+  return SHORT_ACRONYMS.has(normalizeHeroQuery(query));
+}
+
 /** Resolve canonical hero key (e.g. 'anti_mage') from either heroes.config or learning lesson objects. */
 export function resolveHeroAliasKey(hero) {
   if (!hero) return '';

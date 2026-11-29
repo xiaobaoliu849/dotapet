@@ -9,10 +9,11 @@ import {
   resolveHeroAliasKey,
   HERO_SEARCH_ALIASES,
 } from '../src/services/heroSearch.js';
+import { filterLessons } from '../src/learning/model.js';
 
 const heroes = JSON.parse(fs.readFileSync(new URL('../heroes.config.json', import.meta.url), 'utf8')).heroes;
-const learningHeroes = JSON.parse(fs.readFileSync(new URL('../src/learning/catalog.json', import.meta.url), 'utf8'))
-  .lessons.filter(l => l.kind === 'hero');
+const learningCatalog = JSON.parse(fs.readFileSync(new URL('../src/learning/catalog.json', import.meta.url), 'utf8'));
+const learningHeroes = learningCatalog.lessons.filter(l => l.kind === 'hero');
 const search = query => searchHeroes(heroes, query).map(hero => hero.id);
 
 test('every search example and common acronym resolves to the intended configured hero', () => {
@@ -142,4 +143,19 @@ test('learning catalog hero objects resolve canonical alias keys and match alias
   assert.ok(byQuery('兽').includes('Primal Beast'));
   assert.ok(byQuery('拍拍熊').includes('Ursa'));
   assert.ok(byQuery('蓝胖').includes('Ogre Magi'));
+});
+
+test('filterLessons matches learning heroes and their abilities by hero aliases', () => {
+  const sfHeroes = filterLessons(learningCatalog.lessons, { kind: 'hero', search: 'SF' });
+  assert.deepEqual(sfHeroes.map(l => l.en), ['Shadow Fiend']);
+
+  const kaerAll = filterLessons(learningCatalog.lessons, { kind: 'all', search: '卡尔' });
+  assert.ok(kaerAll.some(l => l.kind === 'hero' && l.en === 'Invoker'));
+  assert.ok(kaerAll.some(l => l.kind === 'ability' && l.parent.startsWith('Invoker')));
+
+  const primal = filterLessons(learningCatalog.lessons, { kind: 'hero', search: '兽' });
+  assert.ok(primal.some(l => l.en === 'Primal Beast'));
+
+  const dk = filterLessons(learningCatalog.lessons, { kind: 'hero', search: 'DK' });
+  assert.deepEqual(dk.map(l => l.en), ['Dragon Knight']);
 });
