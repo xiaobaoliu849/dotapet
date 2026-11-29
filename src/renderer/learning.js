@@ -2378,6 +2378,17 @@ for (const [id, m] of [['starter-tab', 'starter'], ['heroes-tab', 'heroes'], ['i
 };
 $('hero-back').onclick = () => { player.stop(); selectedHeroId = null; heroOpenedFromPatch = null; render(); };
 for (const id of ['search', 'kind', 'direction']) $(id).addEventListener(id === 'search' ? 'input' : 'change', () => { player.stop(); hideShopHoverTip(); if (id === 'search') { selectedHeroId = null; selectedItemId = null; } limit = 24; render(); });
+$('search').addEventListener('keydown', event => {
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === 'Escape' && $('search').value) {
+    event.preventDefault();
+    $('search').value = '';
+    selectedHeroId = null;
+    selectedItemId = null;
+    limit = 24;
+    render();
+  }
+});
 for (const id of ['session-scope', 'session-size']) $(id).addEventListener('change', () => { if (mode === 'quiz') updateStudyPreview(); });
 $('path-status').onclick = async () => {
   if (!catalog || starting) return;

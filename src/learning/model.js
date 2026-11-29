@@ -66,7 +66,10 @@ export function filterLessons(lessons, { kind = 'all', search = '', saved = fals
       if (heroMatchesSearch(r, raw)) return true;
       if (acronymQuery) return false;
     }
-    if (r.kind === 'ability' && r.parent && heroMatchesSearch(abilityParentHero(r.parent), raw)) return true;
+    if (r.kind === 'ability') {
+      if (r.parent && heroMatchesSearch(abilityParentHero(r.parent), raw)) return true;
+      if (acronymQuery) return false;
+    }
     return [r.en, r.zh, r.parent, r.descriptionEn, r.descriptionZh, ...(r.kind === 'item' ? itemAliases(r) : [])]
       .some(s => (s || '').toLocaleLowerCase().includes(query));
   });

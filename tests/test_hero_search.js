@@ -149,6 +149,10 @@ test('filterLessons matches learning heroes and their abilities by hero aliases'
   const sfHeroes = filterLessons(learningCatalog.lessons, { kind: 'hero', search: 'SF' });
   assert.deepEqual(sfHeroes.map(l => l.en), ['Shadow Fiend']);
 
+  const sfAbilities = filterLessons(learningCatalog.lessons, { kind: 'ability', search: 'SF' });
+  assert.ok(sfAbilities.length > 0);
+  assert.ok(sfAbilities.every(l => l.parent.startsWith('Shadow Fiend')));
+
   const kaerAll = filterLessons(learningCatalog.lessons, { kind: 'all', search: '卡尔' });
   assert.ok(kaerAll.some(l => l.kind === 'hero' && l.en === 'Invoker'));
   assert.ok(kaerAll.some(l => l.kind === 'ability' && l.parent.startsWith('Invoker')));

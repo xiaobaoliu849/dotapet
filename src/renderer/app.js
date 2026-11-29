@@ -1714,7 +1714,7 @@ function updateSelectionDock(hero) {
   if (elements.dockHeroName) elements.dockHeroName.textContent = hero.nameZh;
   if (elements.dockHeroDesc) {
     const aliasPreview = getHeroAliases(hero)
-      .filter((a) => !/^[a-z]{4,}$/i.test(a) || a.length <= 6)
+      .filter((a) => (/^[A-Z]{2,4}$/.test(a) || /[\u4e00-\u9fff]/.test(a)) && a !== hero.nameZh)
       .slice(0, 2);
     const aliasSuffix = aliasPreview.length ? ` · ${aliasPreview.join(' / ')}` : '';
     elements.dockHeroDesc.textContent = `${attrText} · ${attackText} · ${hero.nameEn || ''}${aliasSuffix}`;
@@ -2166,6 +2166,7 @@ function setupEventListeners() {
   });
 
   elements.heroSearchInput.addEventListener('keydown', async (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape' && elements.heroSearchInput.value) {
       e.preventDefault();
       e.stopPropagation();
