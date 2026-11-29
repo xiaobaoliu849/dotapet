@@ -1037,6 +1037,23 @@ body:not(.hud-awake):not(.has-transcript-open) .hud-bottom-dock {
   cursor: pointer;
 }
 
+.hero-search-reset-btn {
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1f1912;
+  background: linear-gradient(135deg, #f3cd7a, #d89f3c);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.hero-search-reset-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
 .filter-row {
   display: flex;
   flex-direction: column;

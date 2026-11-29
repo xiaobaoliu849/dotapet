@@ -1,5 +1,6 @@
 import { itemAliases } from './itemCoaching.js';
 import { ITEM_IMAGE_BASE, itemImageSlug } from './itemImages.js';
+import { heroMatchesSearch, isHeroAcronymQuery } from '../services/heroSearch.js';
 
 export function cleanText(value = '') {
   return String(value).replace(/<br\s*\/?\s*>|<\/h\d>/gi, '\n').replace(/<[^>]*>/g, '')
@@ -47,11 +48,31 @@ export function pairRecords(english, chinese, kind, parent = '') {
   });
 }
 
+function abilityParentHero(parent = '') {
+  if (!parent) return null;
+  const [nameEn = '', nameZh = ''] = String(parent).split('·').map(part => part.trim());
+  return nameEn || nameZh ? { nameEn, nameZh } : null;
+}
+
 export function filterLessons(lessons, { kind = 'all', search = '', saved = false, progress = {} } = {}) {
-  const query = search.trim().toLocaleLowerCase();
-  return lessons.filter(r => (kind === 'all' || r.kind === kind) && (!saved || progress[r.id]?.saved)
-    && [r.en, r.zh, r.parent, r.descriptionEn, r.descriptionZh, ...(r.kind === 'item' ? itemAliases(r) : [])]
-      .some(s => (s || '').toLocaleLowerCase().includes(query)));
+  const raw = String(search || '').trim();
+  const query = raw.toLocaleLowerCase();
+  const acronymQuery = isHeroAcronymQuery(raw);
+  return lessons.filter(r => {
+    if (kind !== 'all' && r.kind !== kind) return false;
+    if (saved && !progress[r.id]?.saved) return false;
+    if (!query) return true;
+    if (r.kind === 'hero') {
+      if (heroMatchesSearch(r, raw)) return true;
+      if (acronymQuery) return false;
+    }
+    if (r.kind === 'ability') {
+      if (r.parent && heroMatchesSearch(abilityParentHero(r.parent), raw)) return true;
+      if (acronymQuery) return false;
+    }
+    return [r.en, r.zh, r.parent, r.descriptionEn, r.descriptionZh, ...(r.kind === 'item' ? itemAliases(r) : [])]
+      .some(s => (s || '').toLocaleLowerCase().includes(query));
+  });
 }
 
 export function recordAnswer(previous = {}, correct, now = Date.now(), { earlyReview = false } = {}) {

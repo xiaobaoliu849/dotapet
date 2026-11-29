@@ -2,6 +2,7 @@ import { recordedAudio } from '../learning/audioAssets.js';
 import { audioFreshness } from '../learning/contentAudit.js';
 import { createLearningAudio } from './learning-audio.js';
 import { canQuizLesson, filterLessons } from '../learning/model.js';
+import { heroMatchesSearch, scoreHeroMatch, isHeroAcronymQuery } from '../services/heroSearch.js';
 import { itemImageSources } from '../learning/itemImages.js';
 import { itemCoaching } from '../learning/itemCoaching.js';
 import { resolveItemDetails } from '../learning/itemDetails.js';
@@ -337,25 +338,57 @@ function saveButton(lesson, onUpdated) {
   return save;
 }
 function renderHeroBrowser() {
-  const query = $('search').value.trim().toLocaleLowerCase();
+  const rawQuery = $('search').value.trim();
+  const query = rawQuery.toLocaleLowerCase();
   const allHeroes = catalog.lessons.filter(l => l.kind === 'hero');
   const patchByHero = new Map(allHeroes.map(h => [h.id, getHeroPatchSummary(patchChanges, h, heroAbilities(h))]));
   const patchHeroesCount = allHeroes.filter(h => patchByHero.get(h.id)?.totalCount > 0).length;
-  const matching = allHeroes.filter(h => {
-    if (attrFilter !== 'all' && heroAttr(h) !== attrFilter) return false;
-    if (heroPatchOnly && !(patchByHero.get(h.id)?.totalCount > 0)) return false;
-    if (!query) return true;
+  const acronymQuery = isHeroAcronymQuery(rawQuery);
+  const matchesQuery = h => {
+    if (!rawQuery) return true;
+    if (heroMatchesSearch(h, rawQuery)) return true;
+    if (acronymQuery) return false;
     return [h.en, h.zh, h.descriptionEn, h.descriptionZh].some(s => (s || '').toLocaleLowerCase().includes(query))
       || heroAbilities(h).some(a => [a.en, a.zh].some(s => (s || '').toLocaleLowerCase().includes(query)));
+  };
+  const queryMatches = allHeroes.filter(matchesQuery);
+  const matching = queryMatches.filter(h => {
+    if (attrFilter !== 'all' && heroAttr(h) !== attrFilter) return false;
+    if (heroPatchOnly && !(patchByHero.get(h.id)?.totalCount > 0)) return false;
+    return true;
   });
+  if (rawQuery) {
+    matching.sort((a, b) => scoreHeroMatch(b, rawQuery) - scoreHeroMatch(a, rawQuery));
+  }
+  const hiddenByFilters = rawQuery && matching.length === 0 && queryMatches.length > 0;
   const ver = currentPatch();
   $('message').textContent = matching.length
     ? heroPatchOnly && ver
       ? text(`${matching.length} heroes changed in Patch ${ver} · Click any hero to inspect exact ability diffs.`, `${ver} 版本共 ${matching.length} 位英雄有技能改动 · 点击查看具体新旧数值对比。`)
       : text(`${matching.length} heroes across 4 attributes · Click any hero to view bilingual abilities.`, `共 ${matching.length} 位英雄 · 点击任意英雄查看中英双语技能与发音。`)
-    : text('No matching heroes found.', '未找到匹配的英雄，请更换搜索词。');
+    : hiddenByFilters
+      ? text(
+        `No matching heroes under current filters, but ${queryMatches.length} match across all heroes.`,
+        `当前筛选条件下无匹配，但在全部英雄中有 ${queryMatches.length} 位匹配。`,
+      )
+      : text(
+        'No matching heroes found. Try English/Chinese names, aliases (SF, AM, DK), or ability names.',
+        '未找到匹配的英雄，试试中英文名、常用别名（卡尔 / SF / 拍拍 / 蓝胖）或技能名。',
+      );
   const filters = $('attr-filters');
   filters.replaceChildren();
+  if (rawQuery) {
+    const clearBtn = node('button', text(`× Clear “${rawQuery}”`, `× 清除搜索「${rawQuery}」`), 'attr-pill shop-clear-pill');
+    clearBtn.type = 'button';
+    clearBtn.onclick = () => { $('search').value = ''; $('search').focus(); render(); };
+    filters.append(clearBtn);
+  }
+  if (hiddenByFilters) {
+    const resetBtn = node('button', text(`Show all ${queryMatches.length} matches`, `重置筛选 · 查看全部 ${queryMatches.length} 位匹配`), 'attr-pill patch-filter-pill');
+    resetBtn.type = 'button';
+    resetBtn.onclick = () => { attrFilter = 'all'; heroPatchOnly = false; render(); };
+    filters.append(resetBtn);
+  }
   const allBtn = node('button', text(`All (${allHeroes.length})`, `全部 (${allHeroes.length})`), 'attr-pill');
   allBtn.setAttribute('aria-pressed', String(attrFilter === 'all' && !heroPatchOnly));
   allBtn.onclick = () => { attrFilter = 'all'; heroPatchOnly = false; render(); };
@@ -1840,7 +1873,7 @@ function render() {
   if (mode === 'starter') { $('message').textContent = ''; $('more').hidden = true; renderStarter(); return; }
   if (mode === 'quiz') { $('message').textContent = ''; $('more').hidden = true; renderStudy(); return; }
   if (mode === 'heroes') {
-    $('search').placeholder = text('Search hero or ability (English / Chinese)…', '搜索英雄名或技能（中 / 英文）…');
+    $('search').placeholder = text('Search hero, alias, or ability (SF, AM, DK, Blink)…', '搜索英雄名、别名或技能（如 卡尔 / SF / 拍拍 / 蓝胖）…');
     $('more').hidden = true;
     if (selectedHero) renderHeroDetail(selectedHero);
     else renderHeroBrowser();
@@ -2345,6 +2378,17 @@ for (const [id, m] of [['starter-tab', 'starter'], ['heroes-tab', 'heroes'], ['i
 };
 $('hero-back').onclick = () => { player.stop(); selectedHeroId = null; heroOpenedFromPatch = null; render(); };
 for (const id of ['search', 'kind', 'direction']) $(id).addEventListener(id === 'search' ? 'input' : 'change', () => { player.stop(); hideShopHoverTip(); if (id === 'search') { selectedHeroId = null; selectedItemId = null; } limit = 24; render(); });
+$('search').addEventListener('keydown', event => {
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === 'Escape' && $('search').value) {
+    event.preventDefault();
+    $('search').value = '';
+    selectedHeroId = null;
+    selectedItemId = null;
+    limit = 24;
+    render();
+  }
+});
 for (const id of ['session-scope', 'session-size']) $(id).addEventListener('change', () => { if (mode === 'quiz') updateStudyPreview(); });
 $('path-status').onclick = async () => {
   if (!catalog || starting) return;
