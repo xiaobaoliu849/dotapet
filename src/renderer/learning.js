@@ -409,6 +409,35 @@ function renderHeroBrowser() {
   }
   const container = $('hero-categories');
   container.replaceChildren();
+  const buildHeroTile = (hero, groupKey) => {
+    const abilitiesCount = heroAbilities(hero).length;
+    const heroPatch = patchByHero.get(hero.id);
+    const tile = node('button', '', `hero-tile attr-${groupKey}${heroPatch?.addedCount ? ' is-patch-new' : ''}`);
+    tile.type = 'button';
+    const info = node('span', '', 'hero-tile-info');
+    const metaRow = node('span', '', 'hero-tile-meta-row');
+    metaRow.append(node('span', text(`${abilitiesCount} abilities`, `${abilitiesCount} 个技能`), 'hero-tile-meta'));
+    if (ver && heroPatch?.addedCount > 0) {
+      metaRow.append(node('span', text(`${ver} NEW`, `${ver} 新技能`), 'hero-patch-chip is-new'));
+    } else if (ver && heroPatch?.totalCount > 0) {
+      metaRow.append(node('span', text(`${ver} · ${heroPatch.totalCount}`, `${ver} 改${heroPatch.totalCount}`), 'hero-patch-chip is-changed'));
+    }
+    info.append(node('strong', hero.en), node('span', hero.zh, 'hero-tile-zh'), metaRow);
+    tile.append(heroAvatarNode(hero, false), info);
+    if (progress[hero.id]?.saved) tile.append(node('span', '★', 'hero-tile-saved'));
+    tile.onclick = () => { selectedHeroId = hero.id; heroDetailPatchOnly = false; heroOpenedFromPatch = null; render(); $('hero-detail').scrollIntoView({ block: 'start' }); };
+    return tile;
+  };
+  if (rawQuery && matching.length) {
+    const section = node('section', '', 'hero-category-section');
+    const head = node('div', '', 'hero-category-head');
+    head.append(node('h2', text('🔍 Ranked Matches', '🔍 搜索结果（按匹配度排序）')), node('span', `${matching.length}`, 'hero-category-count'));
+    const grid = node('div', '', 'hero-grid');
+    for (const hero of matching) grid.append(buildHeroTile(hero, heroAttr(hero)));
+    section.append(head, grid);
+    container.append(section);
+    return;
+  }
   for (const group of ATTR_GROUPS) {
     const groupHeroes = matching.filter(h => heroAttr(h) === group.key);
     if (!groupHeroes.length) continue;
@@ -416,25 +445,7 @@ function renderHeroBrowser() {
     const head = node('div', '', 'hero-category-head');
     head.append(node('h2', `${group.icon} ${group.en} · ${group.zh}`), node('span', `${groupHeroes.length}`, 'hero-category-count'));
     const grid = node('div', '', 'hero-grid');
-    for (const hero of groupHeroes) {
-      const abilitiesCount = heroAbilities(hero).length;
-      const heroPatch = patchByHero.get(hero.id);
-      const tile = node('button', '', `hero-tile attr-${group.key}${heroPatch?.addedCount ? ' is-patch-new' : ''}`);
-      tile.type = 'button';
-      const info = node('span', '', 'hero-tile-info');
-      const metaRow = node('span', '', 'hero-tile-meta-row');
-      metaRow.append(node('span', text(`${abilitiesCount} abilities`, `${abilitiesCount} 个技能`), 'hero-tile-meta'));
-      if (ver && heroPatch?.addedCount > 0) {
-        metaRow.append(node('span', text(`${ver} NEW`, `${ver} 新技能`), 'hero-patch-chip is-new'));
-      } else if (ver && heroPatch?.totalCount > 0) {
-        metaRow.append(node('span', text(`${ver} · ${heroPatch.totalCount}`, `${ver} 改${heroPatch.totalCount}`), 'hero-patch-chip is-changed'));
-      }
-      info.append(node('strong', hero.en), node('span', hero.zh, 'hero-tile-zh'), metaRow);
-      tile.append(heroAvatarNode(hero, false), info);
-      if (progress[hero.id]?.saved) tile.append(node('span', '★', 'hero-tile-saved'));
-      tile.onclick = () => { selectedHeroId = hero.id; heroDetailPatchOnly = false; heroOpenedFromPatch = null; render(); $('hero-detail').scrollIntoView({ block: 'start' }); };
-      grid.append(tile);
-    }
+    for (const hero of groupHeroes) grid.append(buildHeroTile(hero, group.key));
     section.append(head, grid);
     container.append(section);
   }
@@ -2387,6 +2398,14 @@ $('search').addEventListener('keydown', event => {
     selectedItemId = null;
     limit = 24;
     render();
+    return;
+  }
+  if (event.key === 'Enter' && mode === 'heroes' && !selectedHeroId && $('search').value.trim()) {
+    const firstTile = $('hero-categories')?.querySelector('.hero-tile');
+    if (firstTile) {
+      event.preventDefault();
+      firstTile.click();
+    }
   }
 });
 for (const id of ['session-scope', 'session-size']) $(id).addEventListener('change', () => { if (mode === 'quiz') updateStudyPreview(); });

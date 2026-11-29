@@ -1813,14 +1813,10 @@ function renderHeroesGrid() {
   }
 
   // Ensure active selection in dock (prioritize top-ranked match when actively searching)
-  if (rawQuery) {
-    if (!state.selectedGalleryHero || !filtered.some((h) => h.id === state.selectedGalleryHero.id)) {
-      state.selectedGalleryHero = filtered[0];
-    } else if (filtered[0] && state.selectedGalleryHero.id !== filtered[0].id && filtered.length <= 5) {
-      state.selectedGalleryHero = filtered[0];
-    }
-  } else if (!state.selectedGalleryHero || !filtered.some((h) => h.id === state.selectedGalleryHero.id)) {
-    state.selectedGalleryHero = filtered.find((h) => h.id === state.currentHero?.id) || filtered[0];
+  if (!state.selectedGalleryHero || !filtered.some((h) => h.id === state.selectedGalleryHero.id)) {
+    state.selectedGalleryHero = rawQuery
+      ? filtered[0]
+      : (filtered.find((h) => h.id === state.currentHero?.id) || filtered[0]);
   }
   updateSelectionDock(state.selectedGalleryHero);
 
@@ -2157,12 +2153,14 @@ function setupEventListeners() {
   // Search input listeners
   elements.heroSearchInput.addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
+    state.selectedGalleryHero = null;
     if (state.searchQuery) {
       elements.btnClearSearch.classList.remove('hidden');
     } else {
       elements.btnClearSearch.classList.add('hidden');
     }
     renderHeroesGrid();
+    elements.heroesGrid.scrollTop = 0;
   });
 
   elements.heroSearchInput.addEventListener('keydown', async (e) => {
