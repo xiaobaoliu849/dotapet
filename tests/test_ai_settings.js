@@ -255,34 +255,54 @@ test('explicit import encrypts supported keys and excludes auth tokens and arbit
   for (const value of ['import-google', 'import-cartesia', 'import-deepseek', 'never-import-admin', 'untrusted.example']) assert.ok(!file.includes(value));
 });
 
-test('saved Gemini 3.1 default upgrades through settings and engine options without losing credentials', t => {
+test('saved legacy Gemini Live defaults upgrade to Gemini 4 without losing credentials', t => {
   const store = vault(t);
-  store.save({ provider: 'google', model: 'gemini-3.1-flash-live-preview', voice: 'Kore', secrets: { apiKey: 'migration-key' } });
+  store.save({ provider: 'google', model: 'gemini-3.8-live', voice: 'Kore', secrets: { apiKey: 'migration-key' } });
   store.save({ provider: 'google-translate', model: 'gemini-3.5-live-translate-preview' });
   const before = JSON.parse(fs.readFileSync(store.filePath, 'utf8')).providers;
   const reloaded = new AISettingsStore({ filePath: store.filePath, safeStorage: encryption });
-  assert.equal(reloaded.getPrivate('google').model, 'gemini-3.8-live');
-  assert.equal(reloaded.publicSettings().providers.find(p => p.id === 'google').model, 'gemini-3.8-live');
-  assert.equal(engineOptions(reloaded, 'google').googleModel, 'gemini-3.8-live');
+  assert.equal(reloaded.getPrivate('google').model, 'gemini-4-live');
+  assert.equal(reloaded.publicSettings().providers.find(p => p.id === 'google').model, 'gemini-4-live');
+  assert.equal(engineOptions(reloaded, 'google').googleModel, 'gemini-4-live');
+  assert.equal(reloaded.getPrivate('google-translate').model, 'gemini-4-live-translate');
+  assert.equal(reloaded.publicSettings().providers.find(p => p.id === 'google-translate').model, 'gemini-4-live-translate');
+  assert.equal(engineOptions(reloaded, 'google-translate').googleTranslateModel, 'gemini-4-live-translate');
   assert.equal(reloaded.getPrivate('google').voice, 'Kore');
   assert.equal(reloaded.getPrivate('google').apiKey, 'migration-key');
   assert.deepEqual(reloaded.data.providers.google.secrets, before.google.secrets);
-  assert.deepEqual(reloaded.data.providers['google-translate'], before['google-translate']);
+  assert.deepEqual(reloaded.data.providers['google-translate'].secrets, before['google-translate'].secrets);
   reloaded.save({ provider: 'google', voice: 'Puck' });
   const persisted = new AISettingsStore({ filePath: store.filePath, safeStorage: encryption });
-  assert.equal(persisted.getPrivate('google').model, 'gemini-3.8-live');
+  assert.equal(persisted.getPrivate('google').model, 'gemini-4-live');
+  assert.equal(persisted.getPrivate('google-translate').model, 'gemini-4-live-translate');
 });
 
-test('Gemini migration preserves custom models and accepts the prefixed former default', t => {
+test('Gemini migration preserves custom models and upgrades retired defaults with or without prefix', t => {
   const store = vault(t);
   for (const [saved, expected] of [
-    ['models/gemini-3.1-flash-live-preview', 'gemini-3.8-live'],
+    ['gemini-3.1-flash-live-preview', 'gemini-4-live'],
+    ['models/gemini-3.1-flash-live-preview', 'gemini-4-live'],
+    ['gemini-3.8-live', 'gemini-4-live'],
+    ['models/gemini-3.8-live', 'gemini-4-live'],
+    ['gemini-3.8-live-extended-thinking', 'gemini-4-live'],
+    ['gemini-2.5-flash-native-audio-preview-12-2025', 'gemini-4-live'],
+    ['gemini-live-2.5-flash-native-audio', 'gemini-4-live'],
     ['custom-live-model', 'custom-live-model'],
-    ['gemini-3.8-live', 'gemini-3.8-live'],
+    ['gemini-4-live', 'gemini-4-live'],
   ]) {
     store.save({ provider: 'google', model: saved });
     const reloaded = new AISettingsStore({ filePath: store.filePath, safeStorage: encryption });
     assert.equal(engineOptions(reloaded, 'google').googleModel, expected);
+  }
+  for (const [saved, expected] of [
+    ['gemini-3.5-live-translate-preview', 'gemini-4-live-translate'],
+    ['models/gemini-3.5-live-translate-preview', 'gemini-4-live-translate'],
+    ['custom-translate-model', 'custom-translate-model'],
+    ['gemini-4-live-translate', 'gemini-4-live-translate'],
+  ]) {
+    store.save({ provider: 'google-translate', model: saved });
+    const reloaded = new AISettingsStore({ filePath: store.filePath, safeStorage: encryption });
+    assert.equal(engineOptions(reloaded, 'google-translate').googleTranslateModel, expected);
   }
 });
 

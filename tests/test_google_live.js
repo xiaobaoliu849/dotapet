@@ -113,9 +113,9 @@ class MockGoogleLiveServer {
 
 async function runAsyncTests() {
   // --- Static protocol-shape tests -----------------------------------
-  test('Google Live defaults use 3.8 chat and the separate 3.5 translator', () => {
-    assert.strictEqual(DEFAULT_GOOGLE_REALTIME_MODEL, 'gemini-3.8-live');
-    assert.strictEqual(DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL, 'gemini-3.5-live-translate-preview');
+  test('Google Live defaults use Gemini 4 Live chat and Gemini 4 Live Translate', () => {
+    assert.strictEqual(DEFAULT_GOOGLE_REALTIME_MODEL, 'gemini-4-live');
+    assert.strictEqual(DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL, 'gemini-4-live-translate');
     assert.strictEqual(DEFAULT_GOOGLE_REALTIME_VOICE, 'Puck');
     assert.ok(GOOGLE_REALTIME_VOICES.includes('Puck'));
     assert.ok(GOOGLE_LIVE_WS_URL.startsWith('wss://generativelanguage.googleapis.com/ws/'));
@@ -129,7 +129,7 @@ async function runAsyncTests() {
     });
     engine.provider = 'google';
     const msg = JSON.parse(engine.buildGoogleSetupMessage());
-    assert.strictEqual(msg.setup.model, 'models/gemini-3.8-live');
+    assert.strictEqual(msg.setup.model, 'models/gemini-4-live');
     assert.deepStrictEqual(msg.setup.generationConfig.responseModalities, ['AUDIO']);
     assert.strictEqual(
       msg.setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
@@ -143,7 +143,7 @@ async function runAsyncTests() {
     );
     assert.ok(msg.setup.systemInstruction.parts[0].text.includes('帕吉'));
     assert.strictEqual(msg.setup.translationConfig, undefined);
-    // 3.8 rejects thinking level and removed affective-dialogue controls;
+    // Gemini 4 Live rejects legacy thinking level and removed affective-dialogue controls;
     // proactive audio is permanently enabled and must not be disabled.
     assert.strictEqual(msg.setup.generationConfig.thinkingConfig, undefined);
     assert.strictEqual(msg.setup.generationConfig.enableAffectiveDialog, undefined);
@@ -155,6 +155,17 @@ async function runAsyncTests() {
     const { setup } = JSON.parse(engine.buildGoogleSetupMessage());
     assert.strictEqual(setup.model, 'models/custom-live');
     assert.strictEqual(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
+  });
+
+  test('Retired Google Live model IDs normalize to Gemini 4 Live / Live Translate in setup', () => {
+    for (const legacy of ['gemini-3.8-live', 'models/gemini-3.8-live', 'gemini-3.1-flash-live-preview', 'gemini-2.5-flash-native-audio-preview-12-2025']) {
+      const engine = new CloudVoiceEngine({ provider: 'google', googleModel: legacy });
+      const { setup } = JSON.parse(engine.buildGoogleSetupMessage());
+      assert.strictEqual(setup.model, 'models/gemini-4-live');
+    }
+    const trEngine = new CloudVoiceEngine({ provider: 'google-translate', googleTranslateModel: 'gemini-3.5-live-translate-preview' });
+    const { setup: trSetup } = JSON.parse(trEngine.buildGoogleSetupMessage());
+    assert.strictEqual(trSetup.model, 'models/gemini-4-live-translate');
   });
 
   test('Chat: all audio parts and both transcripts in a completion frame are processed', () => {
@@ -197,7 +208,7 @@ async function runAsyncTests() {
   test('Translate setup frame: translationConfig inside generationConfig, no persona', () => {
     const engine = new CloudVoiceEngine({ provider: 'google-translate', apiKey: 'k' });
     const msg = JSON.parse(engine.buildGoogleSetupMessage());
-    assert.strictEqual(msg.setup.model, 'models/gemini-3.5-live-translate-preview');
+    assert.strictEqual(msg.setup.model, 'models/gemini-4-live-translate');
     assert.strictEqual(msg.setup.generationConfig.translationConfig.targetLanguageCode, 'en');
     // Official default: no echo. With echo on, target-language input is
     // parroted back verbatim — the "我说英语它也念英语" symptom.
@@ -232,7 +243,7 @@ async function runAsyncTests() {
 
   test('Chat: setup frame carries hero persona and model', () => {
     assert.ok(chatMock.setup, 'mock never received setup');
-    assert.strictEqual(chatMock.setup.model, 'models/gemini-3.8-live');
+    assert.strictEqual(chatMock.setup.model, 'models/gemini-4-live');
     assert.ok(chatMock.setup.systemInstruction.parts[0].text.includes('帕吉'));
   });
 
@@ -406,7 +417,7 @@ async function runAsyncTests() {
 
   test('Translate: setup uses live-translate model with translationConfig', () => {
     assert.ok(trMock.setup, 'mock never received setup');
-    assert.strictEqual(trMock.setup.model, 'models/gemini-3.5-live-translate-preview');
+    assert.strictEqual(trMock.setup.model, 'models/gemini-4-live-translate');
     assert.strictEqual(trMock.setup.generationConfig.translationConfig.targetLanguageCode, 'en');
   });
 

@@ -75,12 +75,34 @@ export const DEFAULT_CARTESIA_MODEL = 'sonic-preview';
 
 // Google Gemini Live Constants (ported from VoiceSpirit realtime_google_provider.py +
 // realtime_constants.py). Two providers share one BidiGenerateContent WebSocket:
-//   provider 'google'            → 实时对话  gemini-3.8-live (hero persona, VAD barge-in)
-//   provider 'google-translate'  → 实时翻译  gemini-3.5-live-translate-preview (translationConfig only)
+//   provider 'google'            → 实时对话  gemini-4-live (hero persona, VAD barge-in)
+//   provider 'google-translate'  → 实时翻译  gemini-4-live-translate (translationConfig only)
 export const GOOGLE_LIVE_WS_URL =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
-export const DEFAULT_GOOGLE_REALTIME_MODEL = 'gemini-3.8-live';
-export const DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL = 'gemini-3.5-live-translate-preview';
+export const DEFAULT_GOOGLE_REALTIME_MODEL = 'gemini-4-live';
+export const DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL = 'gemini-4-live-translate';
+const RETIRED_GOOGLE_LIVE_CHAT_MODELS = new Set([
+  'gemini-3.8-live',
+  'gemini-3.8-live-extended-thinking',
+  'gemini-4-live-extended-thinking',
+  'gemini-3.8-live-avatar',
+  'gemini-4-live-avatar',
+  'gemini-3.1-flash-live-preview',
+  'gemini-2.5-flash-native-audio-preview-12-2025',
+  'gemini-live-2.5-flash-native-audio',
+]);
+const RETIRED_GOOGLE_LIVE_TRANSLATE_MODELS = new Set([
+  'gemini-3.5-live-translate-preview',
+]);
+/** Silently migrate retired Google Live model IDs to Gemini 4 Live / Live Translate. */
+export function normalizeGoogleRealtimeModel(model) {
+  const raw = String(model || '').trim();
+  if (!raw) return raw;
+  const low = raw.toLowerCase().replace(/^models\//, '');
+  if (RETIRED_GOOGLE_LIVE_CHAT_MODELS.has(low)) return DEFAULT_GOOGLE_REALTIME_MODEL;
+  if (RETIRED_GOOGLE_LIVE_TRANSLATE_MODELS.has(low)) return DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL;
+  return raw;
+}
 export const DEFAULT_GOOGLE_REALTIME_VOICE = 'Puck';
 export const GOOGLE_REALTIME_VOICES = [
   'Puck',    // default — upbeat male (VoiceSpirit default)

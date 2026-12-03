@@ -2,8 +2,8 @@
  * Google Gemini Live: 实时对话 (chat) and 实时翻译 (live translate).
  * Ported from VoiceSpirit backend/services/realtime_google_provider.py.
  * One BidiGenerateContent WebSocket carries both modes:
- *   "google"           → gemini-3.8-live, hero persona + server VAD
- *   "google-translate" → gemini-3.5-live-translate-preview, translationConfig only
+ *   "google"           → gemini-4-live, hero persona + server VAD
+ *   "google-translate" → gemini-4-live-translate, translationConfig only
  * Wire notes: input/output transcription configs and realtimeInputConfig
  * are TOP-LEVEL setup fields; translationConfig, responseModalities and
  * speechConfig live inside generationConfig. Both transcription streams are
@@ -15,6 +15,7 @@ import tls from 'tls';
 import { streamingNovelty } from '../transcriptStream.js';
 import {
   GOOGLE_LIVE_WS_URL, DEFAULT_GOOGLE_REALTIME_MODEL, DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL,
+  normalizeGoogleRealtimeModel,
   DEFAULT_GOOGLE_REALTIME_VOICE, GOOGLE_LIVE_TRANSLATE_IDLE_MS, GOOGLE_CLIENT_VAD_SILENCE_MS,
   GOOGLE_CLIENT_VAD_RMS_THRESHOLD, CLOUD_KEYS, loadEnv,
 } from './constants.js';
@@ -218,10 +219,11 @@ export class GoogleLiveProvider {
    */
   buildGoogleSetupMessage() {
     const isTranslate = this.provider === 'google-translate';
-    // Newest-generation models only (no legacy fallbacks by design):
-    //   chat      → gemini-3.8-live
-    //   translate → gemini-3.5-live-translate-preview
-    const model = isTranslate ? (this.googleTranslateModel || DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL) : (this.googleModel || DEFAULT_GOOGLE_REALTIME_MODEL);
+    // Newest-generation models only (retired 2.5/3.1/3.5/3.8 IDs migrate silently):
+    //   chat      → gemini-4-live
+    //   translate → gemini-4-live-translate
+    const rawModel = isTranslate ? (this.googleTranslateModel || DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL) : (this.googleModel || DEFAULT_GOOGLE_REALTIME_MODEL);
+    const model = normalizeGoogleRealtimeModel(rawModel);
     this.googleActiveModel = model;
 
     const setup = { model: model.startsWith('models/') ? model : `models/${model}` };

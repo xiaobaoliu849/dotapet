@@ -69,7 +69,7 @@ export async function runVoiceReconnectSmoke({ mainWindow, store, client, connec
     toggle();
     await waitFor(micActive);
     assert.equal(attempts.length, 1);
-    assert.deepEqual(attempts[0], { key: 'reconnect-smoke-key', provider: 'google', model: 'gemini-3.8-live' });
+    assert.deepEqual(attempts[0], { key: 'reconnect-smoke-key', provider: 'google', model: 'gemini-4-live' });
     assert.ok(!getSettingsWindow(), 'Saved credentials unexpectedly opened settings');
     assert.equal(greetings.length, 0, 'Connecting sent a paid opening greeting');
     assert.match(engine.getHeroSystemPrompt(), /Call my friend James Jay/);

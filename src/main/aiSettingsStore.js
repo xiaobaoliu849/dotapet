@@ -4,7 +4,7 @@ import { normalizeConversationPreferences } from '../services/conversationPrefer
 import {
   DEFAULT_DASHSCOPE_REALTIME_MODEL, DEFAULT_DASHSCOPE_REALTIME_VOICE,
   DEFAULT_DOUBAO_DUPLEX_DIALOG_MODEL, DEFAULT_DOUBAO_REALTIME_VOICE, DOUBAO_REALTIME_VOICES,
-  DEFAULT_GOOGLE_REALTIME_MODEL, DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL, GOOGLE_REALTIME_VOICES,
+  DEFAULT_GOOGLE_REALTIME_MODEL, DEFAULT_GOOGLE_LIVE_TRANSLATE_MODEL, normalizeGoogleRealtimeModel, GOOGLE_REALTIME_VOICES,
   DEFAULT_MOSS_REALTIME_MODEL, DEFAULT_MOSS_REALTIME_VOICE, DEFAULT_MOSS_ENGLISH_VOICE,
   DEFAULT_MOSS_CHINESE_VOICE, MOSS_REALTIME_VOICES,
   DEFAULT_CARTESIA_MODEL, DEFAULT_CARTESIA_VOICE, QWEN_OMNI_38_REALTIME_VOICES,
@@ -96,10 +96,13 @@ export class AISettingsStore {
       parsed.conversation = normalizeConversationPreferences(parsed.conversation);
       this.data = parsed;
       if (this.data.providers.deepseek?.model === 'deepseek-chat') this.data.providers.deepseek.model = 'deepseek-flash';
-      // Upgrade the former default in existing vaults; retain custom models,
-      // voices and encrypted credentials, including the separate translator.
-      if (['gemini-3.1-flash-live-preview', 'models/gemini-3.1-flash-live-preview'].includes(this.data.providers.google?.model)) {
-        this.data.providers.google.model = DEFAULT_GOOGLE_REALTIME_MODEL;
+      // Upgrade retired Google Live defaults (2.5/3.1/3.5/3.8) in existing vaults;
+      // retain custom models, voices and encrypted credentials.
+      if (this.data.providers.google?.model) {
+        this.data.providers.google.model = normalizeGoogleRealtimeModel(this.data.providers.google.model);
+      }
+      if (this.data.providers['google-translate']?.model) {
+        this.data.providers['google-translate'].model = normalizeGoogleRealtimeModel(this.data.providers['google-translate'].model);
       }
       this.shareSavedKeys(this.data);
     } catch {
